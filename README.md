@@ -1,0 +1,59 @@
+# peek-a-pic
+
+A minimal, fast image viewer for Linux, written in Rust with `wgpu`.
+
+## Features
+
+- Windowed and fullscreen modes
+- Fit-to-view scaling, cursor-centered wheel zoom and drag panning
+- Previous/next navigation with arrow keys or mouse back/forward buttons
+- Respects Nemo folder sort order (name, size, type, modification date)
+- Lightweight background folder scanning, including large or network folders
+- Skips unreadable or corrupt images during navigation
+- Preloads neighboring images for fast switching
+- Remembers window size, mode and wrap setting in `settings.ini`
+
+## Installation
+
+Run the installer from the repository root:
+
+```sh
+./install.sh
+```
+
+It installs the Rust toolchain with `rustup` if needed, builds a release binary
+and copies it to `~/.local/bin/peekapic`. Make sure `~/.local/bin` is in your
+`PATH`.
+
+## Usage
+
+```sh
+peekapic path/to/image.png
+```
+
+You can also set `peekapic` as the default image viewer in your file manager.
+
+### Controls
+
+| Action | Control |
+| --- | --- |
+| Exit | `Esc` |
+| Toggle fullscreen | `F11` or left double-click |
+| Next / previous image | `Right` / `Left` or Back / Forward mouse buttons |
+| Zoom at cursor | Mouse wheel |
+| Pan | Drag with any mouse button |
+
+### Settings
+
+Settings are stored in `$XDG_CONFIG_HOME/peekapic/settings.ini` (or
+`~/.config/peekapic/settings.ini`) and saved on exit:
+
+```ini
+[view]
+mode = windowed
+width = 1280
+height = 720
+wrap = false
+```
+
+Set `wrap = true` to wrap around at the first or last image.
