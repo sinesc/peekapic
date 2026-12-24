@@ -148,6 +148,22 @@ impl App {
         }
     }
 
+    fn zoom_to_fit(&mut self) {
+        let Some(img) = &self.image else { return };
+        let (w, h) = self.window_size();
+        self.view = View::fit_image_with_limits(
+            w as f64,
+            h as f64,
+            img.width as f64,
+            img.height as f64,
+            self.settings.max_zoom_100,
+            self.settings.min_zoom_100,
+        );
+        if let Some(win) = &self.window {
+            win.request_redraw();
+        }
+    }
+
     fn display_image(&mut self, img: Arc<LoadedImage>) {
         let (w, h) = self.window_size();
         self.view = View::fit_image_with_limits(
@@ -536,6 +552,7 @@ impl ApplicationHandler<UserEvent> for App {
                     Key::Named(NamedKey::ArrowLeft) => self.request_nav(-1),
                     Key::Named(NamedKey::ArrowRight) => self.request_nav(1),
                     Key::Character(ref c) => match c.as_str() {
+                        "0" => self.zoom_to_fit(),
                         "1" => self.set_zoom(1.0),
                         "2" => self.set_zoom(0.5),
                         "3" => self.set_zoom(0.25),
