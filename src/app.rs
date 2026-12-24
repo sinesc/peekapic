@@ -11,6 +11,7 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::UserEvent;
+use crate::archive::{ImageRef, spawn_archive_listing};
 use crate::config::{Settings, ViewMode};
 use crate::listing::{ListingDone, spawn_listing};
 use crate::loader::{DecodeMsg, LoadedImage, spawn_decode};
@@ -41,13 +42,14 @@ struct NavState {
     direction: i8,
     cursor_index: usize,
     attempts: usize,
-    target: Option<PathBuf>,
+    target: Option<ImageRef>,
 }
 
 pub struct App {
     proxy: EventLoopProxy<UserEvent>,
     settings: Settings,
     initial: PathBuf,
+    is_cbz: bool,
 
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
@@ -55,15 +57,15 @@ pub struct App {
     image: Option<Arc<LoadedImage>>,
     view: View,
 
-    listing: Option<Vec<PathBuf>>,
+    listing: Option<Vec<ImageRef>>,
     index: usize,
-    current: PathBuf,
+    current: Option<ImageRef>,
 
     generation: u64,
-    cache: HashMap<PathBuf, Arc<LoadedImage>>,
-    pending: HashMap<PathBuf, u64>,
+    cache: HashMap<ImageRef, Arc<LoadedImage>>,
+    pending: HashMap<ImageRef, u64>,
     nav: Option<NavState>,
-    load_failed: HashSet<PathBuf>,
+    load_failed: HashSet<ImageRef>,
 
     cursor: PhysicalPosition<f64>,
     dragging: bool,
@@ -76,12 +78,23 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(proxy: EventLoopProxy<UserEvent>, settings: Settings, initial: PathBuf) -> Self {
+    pub fn new(
+        proxy: EventLoopProxy<UserEvent>,
+        settings: Settings,
+        initial: PathBuf,
+        is_cbz: bool,
+    ) -> Self {
+        let current = if is_cbz {
+            None
+        } else {
+            Some(ImageRef::File(initial.clone()))
+        };
         Self {
             proxy,
             settings,
-            current: initial.clone(),
+            current,
             initial,
+            is_cbz,
             window: None,
             renderer: None,
             image: None,
@@ -113,14 +126,19 @@ impl App {
             return;
         }
         self.started = true;
+        if self.is_cbz {
+            spawn_archive_listing(self.initial.clone(), self.proxy.clone());
+            return;
+        }
         let dir = self
             .initial
             .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("/"));
         spawn_listing(dir, self.initial.clone(), self.proxy.clone());
-        self.pending.insert(self.initial.clone(), self.generation);
-        spawn_decode(self.initial.clone(), self.generation, self.proxy.clone());
+        let source = ImageRef::File(self.initial.clone());
+        self.pending.insert(source.clone(), self.generation);
+        spawn_decode(source, self.generation, self.proxy.clone());
     }
 
     fn window_size(&self) -> (u32, u32) {
@@ -181,8 +199,8 @@ impl App {
         if let Some(win) = &self.window {
             let name = self
                 .current
-                .file_name()
-                .map(|n| n.to_string_lossy())
+                .as_ref()
+                .map(ImageRef::display_name)
                 .unwrap_or_default();
             win.set_title(&format!("peekapic - {name}"));
             win.request_redraw();
@@ -195,7 +213,7 @@ impl App {
             return;
         }
         self.index = index;
-        self.current = paths[index].clone();
+        self.current = Some(paths[index].clone());
         self.display_image(img);
         self.preload_neighbors();
     }
@@ -218,7 +236,7 @@ impl App {
     fn preload_neighbors(&mut self) {
         let indices = self.neighbor_indices();
         let Some(paths) = &self.listing else { return };
-        let mut keep: HashSet<PathBuf> = HashSet::new();
+        let mut keep: HashSet<ImageRef> = HashSet::new();
         for idx in &indices {
             if let Some(p) = paths.get(*idx) {
                 keep.insert(p.clone());
@@ -228,7 +246,7 @@ impl App {
             let Some(path) = paths.get(idx).cloned() else {
                 continue;
             };
-            if path == self.current
+            if Some(&path) == self.current.as_ref()
                 || self.cache.contains_key(&path)
                 || self.load_failed.contains(&path)
             {
@@ -296,32 +314,32 @@ impl App {
     }
 
     fn on_decode(&mut self, msg: DecodeMsg) {
-        self.pending.remove(&msg.path);
-        let is_current = msg.path == self.current;
+        self.pending.remove(&msg.source);
+        let is_current = Some(&msg.source) == self.current.as_ref();
         if msg.generation != self.generation && !is_current {
             return;
         }
         match msg.result {
             Ok(img) => {
-                if self.nav.as_ref().and_then(|n| n.target.as_ref()) == Some(&msg.path) {
+                if self.nav.as_ref().and_then(|n| n.target.as_ref()) == Some(&msg.source) {
                     let index = self.nav.as_ref().unwrap().cursor_index;
-                    self.cache.insert(msg.path.clone(), img.clone());
+                    self.cache.insert(msg.source.clone(), img.clone());
                     self.show_index(index, img);
                     self.nav = None;
                     return;
                 }
                 if is_current {
-                    self.cache.insert(msg.path.clone(), img.clone());
+                    self.cache.insert(msg.source.clone(), img.clone());
                     self.display_image(img);
                     self.preload_neighbors();
                     return;
                 }
-                self.cache.insert(msg.path, img);
+                self.cache.insert(msg.source, img);
             }
             Err(e) => {
-                eprintln!("peekapic: cannot decode {}: {}", msg.path.display(), e);
-                if self.nav.as_ref().and_then(|n| n.target.as_ref()) == Some(&msg.path) {
-                    self.load_failed.insert(msg.path.clone());
+                eprintln!("peekapic: cannot decode {}: {}", msg.source, e);
+                if self.nav.as_ref().and_then(|n| n.target.as_ref()) == Some(&msg.source) {
+                    self.load_failed.insert(msg.source.clone());
                     self.advance_nav();
                     return;
                 }
@@ -329,17 +347,23 @@ impl App {
                     eprintln!("peekapic: initial image could not be loaded");
                     std::process::exit(1);
                 }
-                self.load_failed.insert(msg.path);
+                self.load_failed.insert(msg.source);
             }
         }
     }
 
     fn on_listing(&mut self, done: ListingDone) {
         self.index = done.index;
-        if let Some(p) = done.paths.get(done.index) {
-            self.current = p.clone();
+        self.current = done.items.get(done.index).cloned();
+        self.listing = Some(done.items);
+        if self.is_cbz && self.image.is_none() {
+            if let Some(source) = self.current.clone() {
+                if self.pending.get(&source) != Some(&self.generation) {
+                    self.pending.insert(source.clone(), self.generation);
+                    spawn_decode(source, self.generation, self.proxy.clone());
+                }
+            }
         }
-        self.listing = Some(done.paths);
         self.preload_neighbors();
     }
 
@@ -576,6 +600,13 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::ListingDone(done) => self.on_listing(done),
+            UserEvent::ArchiveListingDone(result) => match result {
+                Ok(done) => self.on_listing(done),
+                Err(e) => {
+                    eprintln!("peekapic: cannot open archive: {e}");
+                    std::process::exit(1);
+                }
+            },
             UserEvent::DecodeDone(msg) => self.on_decode(msg),
         }
     }

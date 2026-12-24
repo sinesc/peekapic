@@ -1,4 +1,5 @@
 mod app;
+mod archive;
 mod config;
 mod focus;
 mod listing;
@@ -18,6 +19,7 @@ use crate::loader::DecodeMsg;
 
 pub enum UserEvent {
     ListingDone(ListingDone),
+    ArchiveListingDone(Result<ListingDone, String>),
     DecodeDone(DecodeMsg),
 }
 
@@ -49,8 +51,11 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let is_cbz = path
+        .extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("cbz"));
     let proxy = event_loop.create_proxy();
-    let mut app = App::new(proxy, settings, path);
+    let mut app = App::new(proxy, settings, path, is_cbz);
     app.start();
     if let Err(e) = event_loop.run_app(&mut app) {
         eprintln!("peekapic: event loop error: {e}");

@@ -7,11 +7,12 @@ use image::ImageFormat;
 use winit::event_loop::EventLoopProxy;
 
 use crate::UserEvent;
+use crate::archive::ImageRef;
 use crate::nemo::{SortBy, SortSpec, collate_key, query_sort_spec};
 
 #[derive(Debug)]
 pub struct ListingDone {
-    pub paths: Vec<PathBuf>,
+    pub items: Vec<ImageRef>,
     pub index: usize,
 }
 
@@ -129,7 +130,10 @@ pub fn scan_folder(dir: &Path, current: &Path) -> ListingDone {
         }
     };
 
-    ListingDone { paths, index }
+    ListingDone {
+        items: paths.into_iter().map(ImageRef::File).collect(),
+        index,
+    }
 }
 
 /// Spawn the folder scan on a background thread; never blocks the UI.
@@ -211,4 +215,19 @@ mod tests {
         let names: Vec<_> = v.iter().map(|e| e.path.to_str().unwrap()).collect();
         assert_eq!(names, ["a.jpg", "z.png"]);
     }
+    #[test]
+    fn folder_scan_ignores_cbz() {
+        let dir = std::env::temp_dir().join(format!("peekapic-listing-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("a.png");
+        let cbz = dir.join("comic.cbz");
+        fs::write(&image, b"x").unwrap();
+        fs::write(&cbz, b"x").unwrap();
+        let done = scan_folder(&dir, &image);
+        assert_eq!(done.items, vec![ImageRef::File(image)]);
+        assert_eq!(done.index, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
 }

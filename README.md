@@ -10,6 +10,7 @@ A minimal, fast image viewer for Linux, written in Rust with `wgpu`.
 - Respects Nemo folder sort order (name, size, type, modification date)
 - Lightweight background folder scanning, including large or network folders
 - Skips unreadable or corrupt images during navigation
+- Views `.cbz` comic archives (ZIP files containing images)
 - Preloads neighboring images for fast switching
 - Remembers window size, mode and wrap setting in `settings.ini`
 
@@ -29,6 +30,12 @@ and copies it to `~/.local/bin/peekapic`. Make sure `~/.local/bin` is in your
 
 ```sh
 peekapic path/to/image.png
+```
+
+You can also open `.cbz` archives; only images inside the archive are browsed:
+
+```sh
+peekapic path/to/comic.cbz
 ```
 
 You can also set `peekapic` as the default image viewer in your file manager.
