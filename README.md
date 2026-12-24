@@ -37,7 +37,7 @@ You can also set `peekapic` as the default image viewer in your file manager.
 
 | Action | Control |
 | --- | --- |
-| Exit | `Esc` |
+| Exit | `Esc` or right click |
 | Toggle fullscreen | `F11` or left double-click |
 | Next / previous image | `Right` / `Left` or Back / Forward mouse buttons |
 | Zoom at cursor | Mouse wheel |
@@ -58,6 +58,7 @@ height = 720
 wrap = false
 max_zoom_100 = false
 min_zoom_100 = false
+exit_on_right_click = true
 ```
 
 Set `wrap = true` to wrap around at the first or last image.
@@ -66,3 +67,6 @@ Set `max_zoom_100 = true` to cap the initial zoom when opening or navigating to
 an image at 100% (original size). Set `min_zoom_100 = true` to ensure the
 initial zoom is at least 100%. Both limits only affect the initial fit; you can
 still zoom in and out manually afterwards.
+
+Set `exit_on_right_click = false` to disable exiting on right click; right-click
+dragging then pans like the other mouse buttons.

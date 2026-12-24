@@ -487,6 +487,12 @@ impl ApplicationHandler<UserEvent> for App {
                 MouseButton::Left | MouseButton::Middle | MouseButton::Right => {
                     match state {
                         ElementState::Pressed => {
+                            if button == MouseButton::Right
+                                && self.settings.exit_on_right_click
+                            {
+                                self.exit(event_loop);
+                                return;
+                            }
                             if button == MouseButton::Left {
                                 let now = Instant::now();
                                 let is_double = self.last_click.is_some_and(|(t, p)| {

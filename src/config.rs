@@ -16,6 +16,7 @@ pub struct Settings {
     pub wrap: bool,
     pub max_zoom_100: bool,
     pub min_zoom_100: bool,
+    pub exit_on_right_click: bool,
 }
 
 impl Default for Settings {
@@ -27,6 +28,7 @@ impl Default for Settings {
             wrap: false,
             max_zoom_100: false,
             min_zoom_100: false,
+            exit_on_right_click: true,
         }
     }
 }
@@ -91,6 +93,7 @@ fn parse_ini(text: &str) -> Settings {
             "wrap" => set_bool(&mut s.wrap, value),
             "max_zoom_100" => set_bool(&mut s.max_zoom_100, value),
             "min_zoom_100" => set_bool(&mut s.min_zoom_100, value),
+            "exit_on_right_click" => set_bool(&mut s.exit_on_right_click, value),
             _ => {}
         }
     }
@@ -103,8 +106,14 @@ fn format_ini(s: &Settings) -> String {
         ViewMode::Fullscreen => "fullscreen",
     };
     format!(
-        "[view]\nmode = {}\nwidth = {}\nheight = {}\nwrap = {}\nmax_zoom_100 = {}\nmin_zoom_100 = {}\n",
-        mode, s.width, s.height, s.wrap, s.max_zoom_100, s.min_zoom_100
+        "[view]\nmode = {}\nwidth = {}\nheight = {}\nwrap = {}\nmax_zoom_100 = {}\nmin_zoom_100 = {}\nexit_on_right_click = {}\n",
+        mode,
+        s.width,
+        s.height,
+        s.wrap,
+        s.max_zoom_100,
+        s.min_zoom_100,
+        s.exit_on_right_click
     )
 }
 
@@ -145,6 +154,7 @@ mod tests {
             wrap: true,
             max_zoom_100: true,
             min_zoom_100: true,
+            exit_on_right_click: false,
         };
         let text = format_ini(&s);
         assert_eq!(parse_ini(&text), s);
@@ -176,5 +186,14 @@ mod tests {
         let s = parse_ini("[view]\nmax_zoom_100 = true\nmin_zoom_100 = false\n");
         assert!(s.max_zoom_100);
         assert!(!s.min_zoom_100);
+    }
+
+    #[test]
+    fn exit_on_right_click_default_true_and_parse() {
+        assert!(Settings::default().exit_on_right_click);
+        let s = parse_ini("[view]\nexit_on_right_click = false\n");
+        assert!(!s.exit_on_right_click);
+        let s = parse_ini("[view]\nexit_on_right_click = yes\n");
+        assert!(s.exit_on_right_click);
     }
 }
