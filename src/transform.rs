@@ -12,8 +12,23 @@ impl View {
         (win_w / img_w).min(win_h / img_h)
     }
 
-    pub fn fit_image(win_w: f64, win_h: f64, img_w: f64, img_h: f64) -> Self {
-        let scale = Self::fit_scale(win_w, win_h, img_w, img_h);
+    /// Fit the image to the window, optionally capping the initial scale at
+    /// 100% (`cap_at_100`) or enforcing a minimum of 100% (`floor_at_100`).
+    pub fn fit_image_with_limits(
+        win_w: f64,
+        win_h: f64,
+        img_w: f64,
+        img_h: f64,
+        cap_at_100: bool,
+        floor_at_100: bool,
+    ) -> Self {
+        let mut scale = Self::fit_scale(win_w, win_h, img_w, img_h);
+        if cap_at_100 && scale > 1.0 {
+            scale = 1.0;
+        }
+        if floor_at_100 && scale < 1.0 {
+            scale = 1.0;
+        }
         Self {
             scale,
             offset: (
@@ -58,15 +73,33 @@ mod tests {
 
     #[test]
     fn fit_centers_image() {
-        let v = View::fit_image(1000.0, 800.0, 400.0, 200.0);
+        let v = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, false, false);
         assert_eq!(v.scale, 2.5);
         assert_eq!(v.offset, (0.0, 150.0));
         assert!(v.fit);
     }
 
     #[test]
+    fn fit_limits_cap_and_floor_at_100_percent() {
+        // Small image in a large window would fit at 250%.
+        let capped = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, true, false);
+        assert_eq!(capped.scale, 1.0);
+        assert_eq!(capped.offset, (300.0, 300.0));
+
+        // Large image in a small window would fit at 50%.
+        let floored = View::fit_image_with_limits(1000.0, 800.0, 2000.0, 1600.0, false, true);
+        assert_eq!(floored.scale, 1.0);
+        assert_eq!(floored.offset, (-500.0, -400.0));
+
+        // Both limits together always produce 100%.
+        let both = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, true, true);
+        assert_eq!(both.scale, 1.0);
+        assert_eq!(both.offset, (300.0, 300.0));
+    }
+
+    #[test]
     fn zoom_at_cursor_keeps_point_fixed() {
-        let mut v = View::fit_image(1000.0, 800.0, 400.0, 200.0);
+        let mut v = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, false, false);
         let p = (300.0, 250.0);
         // Image coord under cursor before zoom.
         let img_before = ((p.0 - v.offset.0) / v.scale, (p.1 - v.offset.1) / v.scale);
@@ -79,7 +112,7 @@ mod tests {
 
     #[test]
     fn clamp_zoom() {
-        let mut v = View::fit_image(1000.0, 800.0, 400.0, 200.0);
+        let mut v = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, false, false);
         let fit = v.scale;
         v.zoom_at((0.0, 0.0), 1e9, 1000.0, 800.0, 400.0, 200.0);
         assert_eq!(v.scale, fit * 200.0);
@@ -89,7 +122,7 @@ mod tests {
 
     #[test]
     fn pan_moves_offset() {
-        let mut v = View::fit_image(1000.0, 800.0, 400.0, 200.0);
+        let mut v = View::fit_image_with_limits(1000.0, 800.0, 400.0, 200.0, false, false);
         v.pan(10.0, -5.0);
         assert_eq!(v.offset, (10.0, 145.0));
         assert!(!v.fit);

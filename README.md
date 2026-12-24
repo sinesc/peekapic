@@ -54,6 +54,13 @@ mode = windowed
 width = 1280
 height = 720
 wrap = false
+max_zoom_100 = false
+min_zoom_100 = false
 ```
 
 Set `wrap = true` to wrap around at the first or last image.
+
+Set `max_zoom_100 = true` to cap the initial zoom when opening or navigating to
+an image at 100% (original size). Set `min_zoom_100 = true` to ensure the
+initial zoom is at least 100%. Both limits only affect the initial fit; you can
+still zoom in and out manually afterwards.

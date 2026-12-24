@@ -14,6 +14,8 @@ pub struct Settings {
     pub width: u32,
     pub height: u32,
     pub wrap: bool,
+    pub max_zoom_100: bool,
+    pub min_zoom_100: bool,
 }
 
 impl Default for Settings {
@@ -23,6 +25,8 @@ impl Default for Settings {
             width: 1280,
             height: 720,
             wrap: false,
+            max_zoom_100: false,
+            min_zoom_100: false,
         }
     }
 }
@@ -35,6 +39,14 @@ fn config_path() -> Option<PathBuf> {
     }
     let home = std::env::var("HOME").ok()?;
     Some(PathBuf::from(home).join(".config").join("peekapic").join("settings.ini"))
+}
+
+fn set_bool(slot: &mut bool, value: &str) {
+    match value {
+        "true" | "1" | "yes" => *slot = true,
+        "false" | "0" | "no" => *slot = false,
+        _ => {}
+    }
 }
 
 fn parse_ini(text: &str) -> Settings {
@@ -76,11 +88,9 @@ fn parse_ini(text: &str) -> Settings {
                     }
                 }
             }
-            "wrap" => match value {
-                "true" | "1" | "yes" => s.wrap = true,
-                "false" | "0" | "no" => s.wrap = false,
-                _ => {}
-            },
+            "wrap" => set_bool(&mut s.wrap, value),
+            "max_zoom_100" => set_bool(&mut s.max_zoom_100, value),
+            "min_zoom_100" => set_bool(&mut s.min_zoom_100, value),
             _ => {}
         }
     }
@@ -93,8 +103,8 @@ fn format_ini(s: &Settings) -> String {
         ViewMode::Fullscreen => "fullscreen",
     };
     format!(
-        "[view]\nmode = {}\nwidth = {}\nheight = {}\nwrap = {}\n",
-        mode, s.width, s.height, s.wrap
+        "[view]\nmode = {}\nwidth = {}\nheight = {}\nwrap = {}\nmax_zoom_100 = {}\nmin_zoom_100 = {}\n",
+        mode, s.width, s.height, s.wrap, s.max_zoom_100, s.min_zoom_100
     )
 }
 
@@ -133,6 +143,8 @@ mod tests {
             width: 800,
             height: 600,
             wrap: true,
+            max_zoom_100: true,
+            min_zoom_100: true,
         };
         let text = format_ini(&s);
         assert_eq!(parse_ini(&text), s);
@@ -151,5 +163,18 @@ mod tests {
         let s = parse_ini("[view]\nwrap = false\nwidth = 0\n");
         assert!(!s.wrap);
         assert_eq!(s.width, 1280);
+    }
+
+    #[test]
+    fn zoom_limits_default_false_and_parse() {
+        let d = Settings::default();
+        assert!(!d.max_zoom_100);
+        assert!(!d.min_zoom_100);
+        let s = parse_ini("[view]\nmax_zoom_100 = true\nmin_zoom_100 = yes\n");
+        assert!(s.max_zoom_100);
+        assert!(s.min_zoom_100);
+        let s = parse_ini("[view]\nmax_zoom_100 = true\nmin_zoom_100 = false\n");
+        assert!(s.max_zoom_100);
+        assert!(!s.min_zoom_100);
     }
 }

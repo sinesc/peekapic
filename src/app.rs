@@ -135,7 +135,14 @@ impl App {
 
     fn display_image(&mut self, img: Arc<LoadedImage>) {
         let (w, h) = self.window_size();
-        self.view = View::fit_image(w as f64, h as f64, img.width as f64, img.height as f64);
+        self.view = View::fit_image_with_limits(
+            w as f64,
+            h as f64,
+            img.width as f64,
+            img.height as f64,
+            self.settings.max_zoom_100,
+            self.settings.min_zoom_100,
+        );
         if let Some(r) = &mut self.renderer {
             r.upload_image(img.width, img.height, &img.rgba);
         }
@@ -407,11 +414,13 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 if self.view.fit {
                     if let Some(img) = &self.image {
-                        self.view = View::fit_image(
+                        self.view = View::fit_image_with_limits(
                             size.width.max(1) as f64,
                             size.height.max(1) as f64,
                             img.width as f64,
                             img.height as f64,
+                            self.settings.max_zoom_100,
+                            self.settings.min_zoom_100,
                         );
                     }
                 }
