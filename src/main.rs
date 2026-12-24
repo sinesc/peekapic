@@ -22,6 +22,7 @@ pub enum UserEvent {
 }
 
 fn main() {
+    nemo::init_locale();
     let mut args = std::env::args_os().skip(1);
     let Some(arg) = args.next() else {
         eprintln!("usage: peekapic <image>");

@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,17 @@ impl Default for SortSpec {
 unsafe extern "C" {
     fn g_utf8_collate_key_for_filename(s: *const c_char, len: isize) -> *mut c_char;
     fn g_free(p: *mut c_void);
+    fn setlocale(category: c_int, locale: *const c_char) -> *mut c_char;
+}
+
+/// Initialize the C locale from the environment so GLib collation respects
+/// the user's LC_COLLATE setting, matching Nemo.
+pub fn init_locale() {
+    // LC_ALL on glibc/Linux.
+    const LC_ALL: c_int = 6;
+    unsafe {
+        setlocale(LC_ALL, b"\0".as_ptr() as *const c_char);
+    }
 }
 
 /// Locale-aware natural collation key, matching Nemo's name sorting.
