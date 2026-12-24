@@ -9,15 +9,19 @@ struct Uniforms {
     scale: [f32; 2],
     offset: [f32; 2],
     win: [f32; 2],
-    img: [f32; 2],
+    tile_origin: [f32; 2],
+    tile_size: [f32; 2],
 }
+
+const UNIFORM_STRIDE: u64 = 256;
 
 const SHADER: &str = r#"
 struct Uniforms {
     scale: vec2<f32>,
     offset: vec2<f32>,
     win: vec2<f32>,
-    img: vec2<f32>,
+    tile_origin: vec2<f32>,
+    tile_size: vec2<f32>,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -39,7 +43,8 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
         vec2<f32>(0.0, 1.0),
     );
     let c = corner[vi];
-    let px = c * u.img * u.scale + u.offset;
+    let img_px = u.tile_origin + c * u.tile_size;
+    let px = img_px * u.scale + u.offset;
     let ndc = vec2<f32>(
         px.x / u.win.x * 2.0 - 1.0,
         1.0 - px.y / u.win.y * 2.0,
@@ -56,16 +61,23 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+struct Tile {
+    origin: [f32; 2],
+    size: [f32; 2],
+    bind_group: wgpu::BindGroup,
+    _texture: wgpu::Texture,
+}
+
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
-    uniform_buf: wgpu::Buffer,
+    uniform_buf: Option<wgpu::Buffer>,
     bind_group_layout: wgpu::BindGroupLayout,
-    bind_group: Option<wgpu::BindGroup>,
-    texture: Option<wgpu::Texture>,
+    sampler: wgpu::Sampler,
+    tiles: Vec<Tile>,
     img_size: (u32, u32),
 }
 
@@ -131,8 +143,10 @@ impl Renderer {
                     visibility: wgpu::ShaderStages::VERTEX,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
+                        has_dynamic_offset: true,
+                        min_binding_size: Some(
+                            wgpu::BufferSize::new(std::mem::size_of::<Uniforms>() as u64).unwrap(),
+                        ),
                     },
                     count: None,
                 },
@@ -187,11 +201,11 @@ impl Renderer {
             cache: None,
         });
 
-        let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("peekapic uniforms"),
-            size: std::mem::size_of::<Uniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("peekapic sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
 
         Ok(Self {
@@ -200,10 +214,10 @@ impl Renderer {
             queue,
             config,
             pipeline,
-            uniform_buf,
+            uniform_buf: None,
             bind_group_layout,
-            bind_group: None,
-            texture: None,
+            sampler,
+            tiles: Vec::new(),
             img_size: (0, 0),
         })
     }
@@ -220,66 +234,113 @@ impl Renderer {
     }
 
     pub fn upload_image(&mut self, width: u32, height: u32, rgba: &[u8]) {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("peekapic image"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let cols = width.div_ceil(max_dim);
+        let rows = height.div_ceil(max_dim);
+        let tile_count = (cols * rows) as u64;
+
+        let uniform_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("peekapic uniforms"),
+            size: tile_count * UNIFORM_STRIDE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("peekapic sampler"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("peekapic bg"),
-            layout: &self.bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.uniform_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
-        self.texture = Some(texture);
-        self.bind_group = Some(bind_group);
+
+        let mut tiles = Vec::with_capacity(tile_count as usize);
+        for ty in 0..rows {
+            let y0 = ty * max_dim;
+            let th = (height - y0).min(max_dim);
+            for tx in 0..cols {
+                let x0 = tx * max_dim;
+                let tw = (width - x0).min(max_dim);
+
+                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("peekapic image"),
+                    size: wgpu::Extent3d {
+                        width: tw,
+                        height: th,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+
+                let tile_data;
+                let pixels: &[u8] = if cols == 1 && rows == 1 {
+                    rgba
+                } else {
+                    let row_bytes = (tw * 4) as usize;
+                    let mut data = Vec::with_capacity(row_bytes * th as usize);
+                    for row in 0..th {
+                        let start = (((y0 + row) * width + x0) * 4) as usize;
+                        data.extend_from_slice(&rgba[start..start + row_bytes]);
+                    }
+                    tile_data = data;
+                    &tile_data
+                };
+
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    pixels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(tw * 4),
+                        rows_per_image: Some(th),
+                    },
+                    wgpu::Extent3d {
+                        width: tw,
+                        height: th,
+                        depth_or_array_layers: 1,
+                    },
+                );
+
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("peekapic bg"),
+                    layout: &self.bind_group_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                buffer: &uniform_buf,
+                                offset: 0,
+                                size: wgpu::BufferSize::new(
+                                    std::mem::size_of::<Uniforms>() as u64,
+                                ),
+                            }),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                    ],
+                });
+
+                tiles.push(Tile {
+                    origin: [x0 as f32, y0 as f32],
+                    size: [tw as f32, th as f32],
+                    bind_group,
+                    _texture: texture,
+                });
+            }
+        }
+
+        self.uniform_buf = Some(uniform_buf);
+        self.tiles = tiles;
         self.img_size = (width, height);
     }
 
@@ -297,14 +358,22 @@ impl Renderer {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        let uniforms = Uniforms {
-            scale: [scale as f32, scale as f32],
-            offset: [offset.0 as f32, offset.1 as f32],
-            win: [self.config.width as f32, self.config.height as f32],
-            img: [self.img_size.0 as f32, self.img_size.1 as f32],
-        };
-        self.queue
-            .write_buffer(&self.uniform_buf, 0, bytemuck::bytes_of(&uniforms));
+        if let Some(uniform_buf) = &self.uniform_buf {
+            let mut data = vec![0u8; self.tiles.len() * UNIFORM_STRIDE as usize];
+            for (i, tile) in self.tiles.iter().enumerate() {
+                let uniforms = Uniforms {
+                    scale: [scale as f32, scale as f32],
+                    offset: [offset.0 as f32, offset.1 as f32],
+                    win: [self.config.width as f32, self.config.height as f32],
+                    tile_origin: tile.origin,
+                    tile_size: tile.size,
+                };
+                let start = i * UNIFORM_STRIDE as usize;
+                data[start..start + std::mem::size_of::<Uniforms>()]
+                    .copy_from_slice(bytemuck::bytes_of(&uniforms));
+            }
+            self.queue.write_buffer(uniform_buf, 0, &data);
+        }
 
         let mut encoder = self
             .device
@@ -328,10 +397,12 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            if let Some(bg) = &self.bind_group {
+            if !self.tiles.is_empty() {
                 pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, bg, &[]);
-                pass.draw(0..6, 0..1);
+                for (i, tile) in self.tiles.iter().enumerate() {
+                    pass.set_bind_group(0, &tile.bind_group, &[(i as u64 * UNIFORM_STRIDE) as u32]);
+                    pass.draw(0..6, 0..1);
+                }
             }
         }
         self.queue.submit(Some(encoder.finish()));
