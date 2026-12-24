@@ -27,4 +27,7 @@ cargo build --release
 install_dir="$HOME/.local/bin"
 mkdir -p "$install_dir"
 install -m 0755 "$TARGET_DIR/release/peekapic" "$install_dir/peekapic"
+if command -v strip >/dev/null 2>&1; then
+    strip --strip-unneeded "$install_dir/peekapic"
+fi
 echo "Installed peekapic to $install_dir/peekapic"

@@ -10,3 +10,9 @@ pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }
 image = "0.25"
 gio = "0.20"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
