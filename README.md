@@ -41,6 +41,7 @@ You can also set `peekapic` as the default image viewer in your file manager.
 | Toggle fullscreen | `F11` or left double-click |
 | Next / previous image | `Right` / `Left` or Back / Forward mouse buttons |
 | Zoom at cursor | Mouse wheel |
+| Zoom to 100%, 1/2, 1/4, 1/8, 1/16 and center | `1` ... `5` |
 | Pan | Drag with any mouse button |
 
 ### Settings

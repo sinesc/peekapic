@@ -39,6 +39,18 @@ impl View {
         }
     }
 
+    /// Place the image centered at a fixed scale (didn't auto-fit on resize).
+    pub fn at_scale(win_w: f64, win_h: f64, img_w: f64, img_h: f64, scale: f64) -> Self {
+        Self {
+            scale,
+            offset: (
+                (win_w - img_w * scale) / 2.0,
+                (win_h - img_h * scale) / 2.0,
+            ),
+            fit: false,
+        }
+    }
+
     /// Zoom by `factor` keeping the image point under window position `p` fixed.
     pub fn zoom_at(
         &mut self,
@@ -118,6 +130,14 @@ mod tests {
         assert_eq!(v.scale, fit * 200.0);
         v.zoom_at((0.0, 0.0), 1e-9, 1000.0, 800.0, 400.0, 200.0);
         assert_eq!(v.scale, fit * 0.05);
+    }
+
+    #[test]
+    fn at_scale_centers_image() {
+        let v = View::at_scale(1000.0, 800.0, 400.0, 200.0, 0.5);
+        assert_eq!(v.scale, 0.5);
+        assert_eq!(v.offset, (400.0, 350.0));
+        assert!(!v.fit);
     }
 
     #[test]
