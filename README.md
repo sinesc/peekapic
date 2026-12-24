@@ -7,12 +7,10 @@ A minimal, fast image viewer for Linux, written in Rust with `wgpu`.
 - Windowed and fullscreen modes
 - Fit-to-view scaling, cursor-centered wheel zoom and drag panning
 - Previous/next navigation with arrow keys or mouse back/forward buttons
+- Supports `.cbz` comic archives, on demand zip-decoding for fast access on slow/network drives
+- Background folder scanning, preloads neighboring images, skips unreadable images
 - Respects Nemo folder sort order (name, size, type, modification date)
-- Lightweight background folder scanning, including large or network folders
-- Skips unreadable or corrupt images during navigation
-- Views `.cbz` comic archives (ZIP files containing images)
-- Preloads neighboring images for fast switching
-- Remembers window size, mode and wrap setting in `settings.ini`
+- Remembers window size, mode and wrap setting
 
 ## Installation
 
